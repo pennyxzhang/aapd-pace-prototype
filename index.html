@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Pace — 身心健康記錄</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@600&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="stage">
+  <div id="phone">
+    <div class="statusbar"><span class="sb-time">9:41</span><span class="sb-right">●●&nbsp;&nbsp;100%</span></div>
+
+    <main id="screens">
+
+      <!-- 首頁（未完成） -->
+      <section id="scr-home" class="screen">
+        <header class="home-head">
+          <p class="date" id="home-date">七月十二日・週六</p>
+          <h1 id="home-greet">晚安，Penny</h1>
+        </header>
+        <div class="hero">
+          <h2 class="hero-q">今天感覺怎麼樣？</h2>
+          <div class="ring-wrap">
+            <canvas id="ring-canvas" width="240" height="240"></canvas>
+            <button class="record-btn" id="btn-record"><span class="plus">＋</span><span>記錄</span></button>
+          </div>
+          <p class="hero-cap">只要 30 秒，記下今天的狀態</p>
+        </div>
+        <button class="tree-card" data-go="chat">
+          <span class="tree-icon">···</span>
+          <span class="tree-text"><strong>今天想聊聊嗎？</strong><small>樹洞在・說什麼都可以</small></span>
+          <span class="tree-arrow">→</span>
+        </button>
+      </section>
+
+      <!-- 記錄流程（模板，六維度共用） -->
+      <section id="scr-record" class="screen">
+        <nav class="rec-nav">
+          <button class="nav-x" id="rec-close">✕</button>
+          <span class="nav-title">今日記錄</span>
+          <button class="nav-skip" id="rec-skip">跳過</button>
+        </nav>
+        <div class="rec-progress">
+          <div class="dots" id="rec-dots"></div>
+          <p class="rec-remaining" id="rec-remaining">還剩 6 項，就完成今天的記錄</p>
+        </div>
+        <h2 class="rec-q" id="rec-q">今天的壓力有多大？</h2>
+        <div class="wheel-zone" id="wheel-zone">
+          <div class="wheel" id="wheel">
+            <div class="pill"></div>
+            <div class="sel-face" id="sel-face"></div>
+          </div>
+          <div class="track"><div class="knob" id="track-knob"></div></div>
+        </div>
+        <div class="rec-cta">
+          <div class="cta-row">
+            <button class="btn-ghost btn-back" id="rec-back">←</button>
+            <button class="btn-primary" id="rec-next">下一項：情緒 →</button>
+          </div>
+          <p class="hint">左右滑動也可以切換項目</p>
+        </div>
+      </section>
+
+      <!-- 記好了（問聊不聊） -->
+      <section id="scr-done" class="screen">
+        <div class="done-hero">
+          <div class="moon-circle" id="moon-circle"></div>
+          <h2>記好了</h2>
+          <p class="sub">六項都記下來了，今天就到這裡</p>
+          <div class="dim-dots"></div>
+          <div class="offline-banner" id="offline-banner" hidden>
+            <span class="ob-icon"></span>
+            <span>網路不太順——記錄已存在手機裡，恢復連線後會自動同步</span>
+          </div>
+          <p class="ask">想聊聊今天嗎？</p>
+          <button class="btn-primary" id="btn-nochat">先不聊，看今晚的建議 →</button>
+          <button class="btn-ghost wide" id="btn-chat">想聊兩句</button>
+        </div>
+      </section>
+
+      <!-- 樹洞・直接建議 -->
+      <section id="scr-sugg" class="screen">
+        <header class="th-head"><strong>樹洞</strong><small>AI 陪伴對話</small></header>
+        <div class="chat-area" id="sugg-area"></div>
+        <div class="sugg-cta">
+          <button class="btn-primary" id="sugg-night">晚安 →</button>
+        </div>
+      </section>
+
+      <!-- 樹洞・對話 -->
+      <section id="scr-chat" class="screen">
+        <header class="th-head"><strong>樹洞</strong><small>AI 陪伴對話</small></header>
+        <div class="chat-area" id="chat-area"></div>
+        <div class="chat-input" id="chat-input-bar">
+          <div class="quick-replies" id="quick-replies"></div>
+        </div>
+      </section>
+
+      <!-- 首頁（已完成） -->
+      <section id="scr-home-done" class="screen">
+        <header class="home-head">
+          <p class="date" id="done-date">七月十二日・週六</p>
+          <h1 id="done-greet">晚安，Penny</h1>
+        </header>
+        <div class="hero">
+          <h2 class="hero-q">今天也照顧好自己了</h2>
+          <div class="ring-wrap">
+            <canvas id="ring-canvas-done" width="240" height="240"></canvas>
+            <button class="done-center" id="btn-done-center">
+              <svg viewBox="0 0 24 24" class="check-svg"><path id="check-path" d="M20 6 9 17l-5-5"/></svg>
+            </button>
+          </div>
+          <p class="hero-cap">六項都記好了・輕點可修改</p>
+        </div>
+        <button class="tree-card" data-go="chat">
+          <span class="tree-icon">···</span>
+          <span class="tree-text"><strong>今天想聊聊嗎？</strong><small>樹洞在・說什麼都可以</small></span>
+          <span class="tree-arrow">→</span>
+        </button>
+      </section>
+
+      <!-- 空佇列：今天都記好了 -->
+      <section id="scr-empty" class="screen">
+        <nav class="rec-nav">
+          <button class="nav-x" data-go="home-done">✕</button>
+          <span class="nav-title">今日記錄</span>
+          <span class="nav-skip" style="visibility:hidden">跳過</span>
+        </nav>
+        <div class="empty-hero">
+          <div class="face-lg" id="empty-face"></div>
+          <h2>今天都記好了</h2>
+          <p class="sub">六項都完成，沒有要補的</p>
+          <button class="btn-ghost" id="btn-edit">修改某一項</button>
+        </div>
+        <div class="rec-cta"><button class="btn-primary" data-go="home-done">晚安，去睡吧 →</button></div>
+      </section>
+
+      <!-- 回顧 -->
+      <section id="scr-review" class="screen">
+        <header class="rv-head">
+          <h1>身心回顧</h1>
+          <div class="seg"><button class="seg-on">週</button><button>月</button></div>
+        </header>
+        <div id="rv-body"></div>
+      </section>
+
+    </main>
+
+    <nav id="tabbar">
+      <button class="tab" data-tab="today"><span class="ticon" data-icon="sun"></span><small>今天</small></button>
+      <button class="tab" data-tab="chat"><span class="ticon" data-icon="chat"></span><small>樹洞</small></button>
+      <button class="tab" data-tab="tools"><span class="ticon" data-icon="tools"></span><small>工具</small></button>
+      <button class="tab" data-tab="review"><span class="ticon" data-icon="review"></span><small>回顧</small></button>
+    </nav>
+    <div id="home-indicator"><i></i></div>
+
+    <canvas id="confetti"></canvas>
+    <div id="toast" hidden></div>
+  </div>
+</div>
+<script src="app.js"></script>
+</body>
+</html>
