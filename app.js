@@ -100,7 +100,8 @@ function show(id) {
   requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('in')));
   current = id;
   $$('#tabbar .tab').forEach(t => t.classList.toggle('active', t.dataset.tab === TAB_OF[id]));
-  const hooks = {home:enterHome, 'home-done':enterHomeDone, record:renderRecord,
+  const hooks = {home:enterHome, 'home-done':enterHomeDone,
+    record(){ resetSwipe(); renderRecord(); },
     done:enterDone, sugg:enterSugg, chat:enterChat, review:enterReview, empty:enterEmpty};
   if (hooks[id]) hooks[id]();
 }
@@ -300,17 +301,19 @@ function selectLevel(i) {
   layoutWheel(dim);
 }
 
-/* 記錄屏手勢：滾輪上下拖=選程度、輕點檔位=直選、全屏左右滑=切換項目、桌面滾輪=選程度 */
+/* 記錄屏手勢：滾輪上下拖=選程度、輕點檔位=直選、全屏左右滑=切換項目（內容跟手）、桌面滾輪=選程度 */
 (function gestures(){
   const scr = $('#scr-record');
   const zone = $('#wheel-zone');
-  let x0 = null, y0 = null, startX = null, startY = null, tapTarget = null, inWheel = false;
+  let x0 = null, y0 = null, startX = null, startY = null, tapTarget = null, inWheel = false, axis = null;
 
   scr.addEventListener('pointerdown', e => {
+    if (recAnimating) { x0 = null; return; }
     // 按鈕（下一項/←/✕/跳過）交給原生 click，不捕獲
     if (e.target.closest('button') && !e.target.closest('.opt')) { x0 = null; return; }
     x0 = startX = e.clientX;
     y0 = startY = e.clientY;
+    axis = null;
     tapTarget = e.target.closest('.opt');
     inWheel = !!e.target.closest('#wheel-zone');
     scr.setPointerCapture(e.pointerId);
@@ -318,28 +321,48 @@ function selectLevel(i) {
 
   scr.addEventListener('pointermove', e => {
     if (x0 === null) return;
-    // 縱向為主且起手在滾輪內 → 逐步換檔
-    if (inWheel && Math.abs(e.clientY - startY) > Math.abs(e.clientX - startX)) {
+    const dxT = e.clientX - startX, dyT = e.clientY - startY;
+    // 首次超過 12px 時鎖定手勢軸向
+    if (!axis) {
+      if (Math.abs(dxT) > 12 && Math.abs(dxT) > Math.abs(dyT)) axis = 'x';
+      else if (Math.abs(dyT) > 12 && Math.abs(dyT) >= Math.abs(dxT)) axis = 'y';
+    }
+    if (axis === 'y' && inWheel) {
       const acc = e.clientY - y0;
       if (Math.abs(acc) > 46) {
         const dim = DIMS[state.idx];
         selectLevel(state.values[dim.key] + (acc < 0 ? 1 : -1));
         y0 = e.clientY;
       }
+    } else if (axis === 'x') {
+      let dx = dxT;
+      if (state.idx === 0 && dx > 0) dx *= 0.35;   // 第一項右滑：阻尼回饋
+      const sw = $('#rec-swipe');
+      sw.style.transition = 'none';
+      sw.style.transform = `translateX(${dx}px)`;
+      sw.style.opacity = String(Math.max(.4, 1 - Math.abs(dx) / 390));
     }
   });
 
   scr.addEventListener('pointerup', e => {
     if (x0 === null) return;
-    const dx = e.clientX - startX, dy = e.clientY - startY;
-    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.4) {
-      dx < 0 ? nextDim() : prevDim();          // 左滑=下一項、右滑=上一項
-    } else if (Math.abs(dx) < 10 && Math.abs(dy) < 10 && tapTarget) {
-      selectLevel(+tapTarget.dataset.i);        // 輕點檔位
+    const dx = e.clientX - startX;
+    if (axis === 'x') {
+      if (dx < -80) {                              // 左滑 → 下一項
+        if (state.idx === DIMS.length - 1) { resetSwipe(); finishRecord(); }
+        else animateSwap(true);
+      } else if (dx > 80 && state.idx > 0) {       // 右滑 → 上一項
+        animateSwap(false);
+      } else snapBack();
+    } else if (!axis && tapTarget) {
+      selectLevel(+tapTarget.dataset.i);            // 輕點檔位
     }
-    x0 = null; tapTarget = null;
+    x0 = null; tapTarget = null; axis = null;
   });
-  scr.addEventListener('pointercancel', () => { x0 = null; tapTarget = null; });
+  scr.addEventListener('pointercancel', () => {
+    if (axis === 'x') snapBack();
+    x0 = null; tapTarget = null; axis = null;
+  });
 
   zone.addEventListener('wheel', e => {
     e.preventDefault();
@@ -349,11 +372,45 @@ function selectLevel(i) {
   }, {passive:false});
 })();
 
+/* 換題滑動動畫 */
+let recAnimating = false;
+function animateSwap(dirNext) {
+  if (recAnimating) return;
+  recAnimating = true;
+  const sw = $('#rec-swipe');
+  sw.style.transition = 'transform .18s ease-in, opacity .18s ease-in';
+  sw.style.transform = `translateX(${dirNext ? -200 : 200}px)`;
+  sw.style.opacity = 0;
+  setTimeout(() => {
+    dirNext ? state.idx++ : state.idx--;
+    renderRecord();
+    sw.style.transition = 'none';
+    sw.style.transform = `translateX(${dirNext ? 200 : -200}px)`;
+    void sw.offsetWidth;
+    sw.style.transition = 'transform .26s cubic-bezier(.22,1,.36,1), opacity .26s ease-out';
+    sw.style.transform = 'translateX(0)';
+    sw.style.opacity = 1;
+    setTimeout(() => { recAnimating = false; sw.style.transition = ''; }, 280);
+  }, 180);
+}
+function snapBack() {
+  const sw = $('#rec-swipe');
+  sw.style.transition = 'transform .25s cubic-bezier(.22,1,.36,1), opacity .25s ease-out';
+  sw.style.transform = 'translateX(0)';
+  sw.style.opacity = 1;
+}
+function resetSwipe() {
+  const sw = $('#rec-swipe');
+  sw.style.transition = 'none';
+  sw.style.transform = 'translateX(0)';
+  sw.style.opacity = 1;
+}
 function nextDim() {
-  if (state.idx < DIMS.length - 1) { state.idx++; renderRecord(); }
+  if (recAnimating) return;
+  if (state.idx < DIMS.length - 1) animateSwap(true);
   else finishRecord();
 }
-function prevDim() { if (state.idx > 0) { state.idx--; renderRecord(); } }
+function prevDim() { if (!recAnimating && state.idx > 0) animateSwap(false); }
 function finishRecord() {
   state.completed = true;
   if (state.startTime) {
