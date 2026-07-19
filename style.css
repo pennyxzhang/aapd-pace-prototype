@@ -74,6 +74,7 @@ body{font-family:'Noto Sans TC',sans-serif;background:#0e0d15;color:var(--head)}
 @keyframes drawCheck{to{stroke-dashoffset:0}}
 
 /* ---------- record flow ---------- */
+#scr-record{touch-action:none}
 .rec-nav{display:flex;align-items:center;justify-content:space-between;padding:10px 24px 6px;flex:none}
 .nav-x{font-size:17px;color:var(--sub)}
 .nav-title{font-size:14px;font-weight:700;color:var(--sub)}

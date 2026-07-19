@@ -300,31 +300,47 @@ function selectLevel(i) {
   layoutWheel(dim);
 }
 
-/* 滾輪手勢：拖拽 / 輕點 / 滾動 */
+/* 記錄屏手勢：滾輪上下拖=選程度、輕點檔位=直選、全屏左右滑=切換項目、桌面滾輪=選程度 */
 (function gestures(){
+  const scr = $('#scr-record');
   const zone = $('#wheel-zone');
-  let y0 = null, startY = null, tapTarget = null, moved = false;
-  zone.addEventListener('pointerdown', e => {
-    y0 = startY = e.clientY; moved = false;
+  let x0 = null, y0 = null, startX = null, startY = null, tapTarget = null, inWheel = false;
+
+  scr.addEventListener('pointerdown', e => {
+    // 按鈕（下一項/←/✕/跳過）交給原生 click，不捕獲
+    if (e.target.closest('button') && !e.target.closest('.opt')) { x0 = null; return; }
+    x0 = startX = e.clientX;
+    y0 = startY = e.clientY;
     tapTarget = e.target.closest('.opt');
-    zone.setPointerCapture(e.pointerId);
+    inWheel = !!e.target.closest('#wheel-zone');
+    scr.setPointerCapture(e.pointerId);
   });
-  zone.addEventListener('pointermove', e => {
-    if (y0 === null) return;
-    if (Math.abs(e.clientY - startY) > 10) moved = true;
-    const acc = e.clientY - y0;
-    if (Math.abs(acc) > 46) {
-      const dim = DIMS[state.idx];
-      selectLevel(state.values[dim.key] + (acc < 0 ? 1 : -1));
-      y0 = e.clientY;
+
+  scr.addEventListener('pointermove', e => {
+    if (x0 === null) return;
+    // 縱向為主且起手在滾輪內 → 逐步換檔
+    if (inWheel && Math.abs(e.clientY - startY) > Math.abs(e.clientX - startX)) {
+      const acc = e.clientY - y0;
+      if (Math.abs(acc) > 46) {
+        const dim = DIMS[state.idx];
+        selectLevel(state.values[dim.key] + (acc < 0 ? 1 : -1));
+        y0 = e.clientY;
+      }
     }
   });
-  const end = () => {
-    if (!moved && tapTarget) selectLevel(+tapTarget.dataset.i); // 輕點檔位
-    y0 = null; tapTarget = null;
-  };
-  zone.addEventListener('pointerup', end);
-  zone.addEventListener('pointercancel', () => { y0 = null; tapTarget = null; });
+
+  scr.addEventListener('pointerup', e => {
+    if (x0 === null) return;
+    const dx = e.clientX - startX, dy = e.clientY - startY;
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+      dx < 0 ? nextDim() : prevDim();          // 左滑=下一項、右滑=上一項
+    } else if (Math.abs(dx) < 10 && Math.abs(dy) < 10 && tapTarget) {
+      selectLevel(+tapTarget.dataset.i);        // 輕點檔位
+    }
+    x0 = null; tapTarget = null;
+  });
+  scr.addEventListener('pointercancel', () => { x0 = null; tapTarget = null; });
+
   zone.addEventListener('wheel', e => {
     e.preventDefault();
     if (Math.abs(e.deltaY) < 8) return;
