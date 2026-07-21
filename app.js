@@ -21,7 +21,11 @@ const DIMS = [
 const state = {
   idx:0, values:{}, completed:false, editing:false,
   startTime:null, reviewLoaded:false, justCompleted:false,
+  wheelPos:2, recordedCount:0,
+  // values[key]: 0-4 = 已記錄的值、null = 明確跳過（不記）、undefined = 還沒到這項
 };
+const DEFAULT_POS = 2;
+function recordedCount(){ return DIMS.filter(d => typeof state.values[d.key] === 'number').length; }
 
 /* ---------- 小工具 ---------- */
 const $ = s => document.querySelector(s);
@@ -150,12 +154,12 @@ function setupCanvas(canvas) {
   ctx.scale(dpr, dpr);
   return ctx;
 }
-function animateRing(canvas, {full = false, duration = 1200, onDone} = {}) {
+function animateRing(canvas, {full = false, duration = 1200, target = 1, onDone} = {}) {
   const ctx = setupCanvas(canvas);
   const t0 = performance.now();
   function frame(now) {
     const p = Math.min(1, (now - t0) / duration);
-    drawRing(ctx, ease(p), {full});
+    drawRing(ctx, ease(p) * target, {full});   // target<1 → 環只畫到該比例（記錄項數/6）
     if (p < 1) requestAnimationFrame(frame);
     else if (onDone) onDone();
   }
@@ -171,23 +175,40 @@ function enterHome() {
   setTimeout(() => btn.classList.add('show'), 750);
 }
 
-/* ---------- 完成態首頁：環閉合 + 對勾 + 煙花 ---------- */
+/* ---------- 完成態首頁：環按記錄項數閉合（B1）+ 對勾 + 煙花 ---------- */
 function enterHomeDone() {
   $('#done-date').textContent = cnDate();
   $('#done-greet').textContent = greeting() + '，Penny';
-  const svg = $('.check-svg');
-  svg.classList.remove('draw');
-  void svg.offsetWidth; // 重置描邊動畫
+  const n = state.recordedCount ?? recordedCount();
+  const ratio = n / DIMS.length;
+  const q = $('#scr-home-done .hero-q');
+  const cap = $('#scr-home-done .hero-cap');
+  const center = $('#btn-done-center');
+  const canvas = $('#ring-canvas-done');
+
+  if (n === 0) {
+    // 全跳過：不慶祝、不打勾，中性溫柔收尾
+    q.textContent = '今天先這樣吧';
+    cap.textContent = '還沒理清今天的感受，也沒關係——我們都在認識自己的路上。';
+    center.innerHTML = ICONS.moon.replace('<svg', '<svg class="moon-center" fill="none" stroke="#847f99" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"');
+  } else {
+    q.textContent = '今天也照顧好自己了';
+    cap.textContent = n === DIMS.length
+      ? '六項都記好了・輕點可查看'
+      : `記了 ${n} 項，剩下的明天再說也可以・輕點可查看`;
+    center.innerHTML = '<svg viewBox="0 0 24 24" class="check-svg"><path id="check-path" d="M20 6 9 17l-5-5"/></svg>';
+  }
+  const drawCheck = () => { const s = center.querySelector('.check-svg'); if (s) s.classList.add('draw'); };
+
   if (state.justCompleted) {
-    animateRing($('#ring-canvas-done'), {full:true, duration:900, onDone(){
-      svg.classList.add('draw');
-      setTimeout(fireConfetti, 620);
+    animateRing(canvas, {full:true, duration:900, target:ratio, onDone(){
+      drawCheck();
+      if (n === DIMS.length) setTimeout(fireConfetti, 620);   // 煙花只留給圓滿的一天
     }});
     state.justCompleted = false;
   } else {
-    const ctx = setupCanvas($('#ring-canvas-done'));
-    drawRing(ctx, 1, {full:true});
-    svg.classList.add('draw');
+    drawRing(setupCanvas(canvas), ratio, {full:true});
+    drawCheck();
   }
 }
 
@@ -240,7 +261,9 @@ const WHEEL_DN = [{y:224,s:18,o:.5},{y:258,s:15,o:.35},{y:288,s:13,o:.25},{y:314
 
 function renderRecord() {
   const dim = DIMS[state.idx];
-  if (!(dim.key in state.values)) state.values[dim.key] = 2;
+  const v = state.values[dim.key];
+  // 滾輪預設停在「普通」；已記錄的項回來時停在原值。停在此位置 ≠ 已記錄
+  state.wheelPos = (typeof v === 'number') ? v : DEFAULT_POS;
   // pagination
   const dots = $('#rec-dots');
   dots.innerHTML = '';
@@ -265,40 +288,42 @@ function buildWheel(dim) {
   dim.levels.forEach((label, i) => {
     const o = document.createElement('div');
     o.className = 'opt';
-    o.textContent = label;
     o.dataset.i = i;
+    o.innerHTML = `<span class="opt-face"></span><span class="opt-text"></span>`;
+    o.querySelector('.opt-text').textContent = label;
     o.addEventListener('click', () => selectLevel(i));
     wheel.appendChild(o);
   });
   layoutWheel(dim, true);
 }
 function layoutWheel(dim, instant = false) {
-  const sel = state.values[dim.key];
+  const sel = state.wheelPos;
   $('#wheel').querySelectorAll('.opt').forEach(o => {
     const i = +o.dataset.i, d = i - sel;
+    const faceEl = o.querySelector('.opt-face');
     if (instant) o.style.transition = 'none';
     if (d === 0) {
       o.classList.add('sel');
-      Object.assign(o.style, {top:'147px', fontSize:'30px', opacity:1});
+      Object.assign(o.style, {top:'150px', fontSize:'30px', opacity:1});
+      faceEl.innerHTML = faceSVG(sel);   // 小臉隨選中項一起排版、跟著移動，不再重疊
     } else {
       o.classList.remove('sel');
       const spec = d < 0 ? WHEEL_UP[-d-1] : WHEEL_DN[d-1];
       Object.assign(o.style, {top:spec.y+'px', fontSize:spec.s+'px', opacity:spec.o});
+      faceEl.innerHTML = '';
     }
     if (instant) { void o.offsetWidth; o.style.transition = ''; } // 同步套用，避免瞬態幀
   });
-  const face = $('#sel-face');
-  face.style.opacity = 0;
-  setTimeout(() => { face.innerHTML = faceSVG(sel); face.style.opacity = 1; }, instant ? 0 : 120);
   const knob = $('#track-knob');
   knob.style.top = (sel / 4) * 186 + 'px';
   knob.style.background = C.scale[sel];
 }
 function selectLevel(i) {
-  const dim = DIMS[state.idx];
-  if (i === state.values[dim.key]) return;
-  state.values[dim.key] = Math.max(0, Math.min(4, i));
-  layoutWheel(dim);
+  i = Math.max(0, Math.min(4, i));
+  if (i === state.wheelPos) return;
+  state.wheelPos = i;
+  state.values[DIMS[state.idx].key] = i;  // 撥動滾輪即視為記錄
+  layoutWheel(DIMS[state.idx]);
 }
 
 /* 記錄屏手勢：滾輪上下拖=選程度、輕點檔位=直選、全屏左右滑=切換項目（內容跟手）、桌面滾輪=選程度 */
@@ -327,48 +352,27 @@ function selectLevel(i) {
       if (Math.abs(dxT) > 12 && Math.abs(dxT) > Math.abs(dyT)) axis = 'x';
       else if (Math.abs(dyT) > 12 && Math.abs(dyT) >= Math.abs(dxT)) axis = 'y';
     }
+    // 橫向手勢已取消：只保留滾輪上下選程度，切換項目交給「下一項/跳過/←」按鈕
     if (axis === 'y' && inWheel) {
       const acc = e.clientY - y0;
       if (Math.abs(acc) > 46) {
-        const dim = DIMS[state.idx];
-        selectLevel(state.values[dim.key] + (acc < 0 ? 1 : -1));
+        selectLevel(state.wheelPos + (acc < 0 ? 1 : -1));
         y0 = e.clientY;
       }
-    } else if (axis === 'x') {
-      let dx = dxT;
-      if (state.idx === 0 && dx > 0) dx *= 0.35;   // 第一項右滑：阻尼回饋
-      const sw = $('#rec-swipe');
-      sw.style.transition = 'none';
-      sw.style.transform = `translateX(${dx}px)`;
-      sw.style.opacity = String(Math.max(.4, 1 - Math.abs(dx) / 390));
     }
   });
 
-  scr.addEventListener('pointerup', e => {
+  scr.addEventListener('pointerup', () => {
     if (x0 === null) return;
-    const dx = e.clientX - startX;
-    if (axis === 'x') {
-      if (dx < -80) {                              // 左滑 → 下一項
-        if (state.idx === DIMS.length - 1) { resetSwipe(); finishRecord(); }
-        else animateSwap(true);
-      } else if (dx > 80 && state.idx > 0) {       // 右滑 → 上一項
-        animateSwap(false);
-      } else snapBack();
-    } else if (!axis && tapTarget) {
-      selectLevel(+tapTarget.dataset.i);            // 輕點檔位
-    }
+    if (!axis && tapTarget) selectLevel(+tapTarget.dataset.i);   // 輕點檔位直選
     x0 = null; tapTarget = null; axis = null;
   });
-  scr.addEventListener('pointercancel', () => {
-    if (axis === 'x') snapBack();
-    x0 = null; tapTarget = null; axis = null;
-  });
+  scr.addEventListener('pointercancel', () => { x0 = null; tapTarget = null; axis = null; });
 
   zone.addEventListener('wheel', e => {
     e.preventDefault();
     if (Math.abs(e.deltaY) < 8) return;
-    const dim = DIMS[state.idx];
-    selectLevel(state.values[dim.key] + (e.deltaY > 0 ? 1 : -1));
+    selectLevel(state.wheelPos + (e.deltaY > 0 ? 1 : -1));
   }, {passive:false});
 })();
 
@@ -393,29 +397,37 @@ function animateSwap(dirNext) {
     setTimeout(() => { recAnimating = false; sw.style.transition = ''; }, 280);
   }, 180);
 }
-function snapBack() {
-  const sw = $('#rec-swipe');
-  sw.style.transition = 'transform .25s cubic-bezier(.22,1,.36,1), opacity .25s ease-out';
-  sw.style.transform = 'translateX(0)';
-  sw.style.opacity = 1;
-}
 function resetSwipe() {
   const sw = $('#rec-swipe');
   sw.style.transition = 'none';
   sw.style.transform = 'translateX(0)';
   sw.style.opacity = 1;
 }
+// 沒撥動就前進 → 接受滾輪停著的預設值（用戶看到並默許）
+function commitDefault() {
+  const key = DIMS[state.idx].key;
+  if (state.values[key] === undefined) state.values[key] = state.wheelPos;
+}
 function nextDim() {
   if (recAnimating) return;
+  commitDefault();
+  if (state.idx < DIMS.length - 1) animateSwap(true);
+  else finishRecord();
+}
+function skipDim() {
+  if (recAnimating) return;
+  state.values[DIMS[state.idx].key] = null;  // 明確跳過：這項不記
   if (state.idx < DIMS.length - 1) animateSwap(true);
   else finishRecord();
 }
 function prevDim() { if (!recAnimating && state.idx > 0) animateSwap(false); }
 function finishRecord() {
+  resetSwipe();
   state.completed = true;
+  state.recordedCount = recordedCount();
   if (state.startTime) {
     const secs = ((Date.now() - state.startTime) / 1000).toFixed(1);
-    console.log(`⏱ Pace 驗證計時：完成六項記錄用時 ${secs} 秒`);
+    console.log(`⏱ Pace 驗證計時：記錄 ${state.recordedCount}/6 項，用時 ${secs} 秒`);
     state.elapsed = secs;
     state.startTime = null;
   }
@@ -425,8 +437,17 @@ function finishRecord() {
 /* ---------- 記好了 ---------- */
 function enterDone() {
   $('#moon-circle').innerHTML = ICONS.moon.replace('<svg','<svg fill="none" stroke="#f7c948" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"');
+  const n = state.recordedCount ?? recordedCount();
+  $('#scr-done h2').textContent = n === 0 ? '今天先這樣' : '記好了';
+  $('#scr-done .sub').textContent = n === 0 ? '沒關係，明天想記再回來'
+    : n === DIMS.length ? '六項都記下來了，今天就到這裡'
+    : `記了 ${n} 項，今天就到這裡`;
   const dots = $('#scr-done .dim-dots');
-  dots.innerHTML = DIMS.map(d => `<i style="background:${C.dims[d.key]}"></i>`).join('');
+  // 已記錄的維度亮起、跳過的維度變暗
+  dots.innerHTML = DIMS.map(d => {
+    const on = typeof state.values[d.key] === 'number';
+    return `<i style="background:${on ? C.dims[d.key] : '#32304a'}"></i>`;
+  }).join('');
   const offline = new URLSearchParams(location.search).has('offline');
   const ob = $('#offline-banner');
   ob.hidden = !offline;
@@ -561,27 +582,36 @@ function renderReview(body) {
   const days = '一二三四五六日'.split('').map((label, i) => {
     const d = new Date(monday); d.setDate(monday.getDate() + i);
     const isToday = i === wd, isFuture = i > wd;
-    const moodLv = isToday ? (state.completed ? state.values.mood ?? 2 : null) : (isFuture ? null : sample[i % 6]);
+    const moodLv = isToday ? (typeof state.values.mood === 'number' ? state.values.mood : null) : (isFuture ? null : sample[i % 6]);
     const color = moodLv === null ? 'rgba(50,48,74,.5)' : C.scale[moodLv];
     const moodTxt = isToday ? '今天' : (moodLv === null ? '—' : ['很開心','開心','普通','低落','很低落'][moodLv]);
     return `<div class="day-col ${isToday?'today':''}"><span>${label}</span><b style="background:${color};color:${moodLv===null?'var(--sub)':'#181726'}">${d.getDate()}</b><small>${moodTxt}</small></div>`;
   }).join('');
   const range = `${cnDate(monday).split('・')[0]} — ${cnDate(new Date(monday.getTime()+6*864e5)).split('・')[0]}`;
   const grid = DIMS.map(d => {
-    const v = state.completed ? d.levels[state.values[d.key] ?? 2] : '—';
+    const raw = state.values[d.key];
+    const recorded = typeof raw === 'number';
+    const v = recorded ? d.levels[raw] : '—';        // 跳過/未記錄 → 「—」
     const bars = Array.from({length:7}, (_, i) => {
       const h = 6 + ((i * 37 + d.key.length * 13) % 12);
       const isT = i === (new Date().getDay() + 6) % 7;
-      return `<i style="height:${isT && state.completed ? 16 : h}px;background:${C.dims[d.key]};opacity:${isT?1:.4}"></i>`;
+      return `<i style="height:${isT && recorded ? 16 : h}px;background:${C.dims[d.key]};opacity:${isT ? (recorded ? 1 : .25) : .4}"></i>`;
     }).join('');
-    return `<div class="dim-card"><div class="n"><i style="background:${C.dims[d.key]}"></i>${d.name}</div><div class="v">${v}</div><div class="bars">${bars}</div></div>`;
+    return `<div class="dim-card"><div class="n"><i style="background:${C.dims[d.key]}"></i>${d.name}</div><div class="v" style="${recorded?'':'color:var(--sub)'}">${v}</div><div class="bars">${bars}</div></div>`;
   }).join('');
+  const n = recordedCount();
+  const stressRaw = state.values.stress;
+  const weekText = !state.completed
+    ? '完成今天的記錄後，這裡會開始長出你的回顧。'
+    : n === 0
+      ? '今天沒有記錄也沒關係，明天想記的時候再回來。'
+      : (typeof stressRaw === 'number')
+        ? `今天記了 ${n} 項。壓力「${DIMS[1].levels[stressRaw]}」的日子，能停下來記錄，就是在照顧自己。`
+        : `今天記了 ${n} 項。願意停下來記一點，就是在照顧自己。`;
   body.innerHTML = `
     <div class="rv-pager">‹&nbsp;&nbsp;${range}&nbsp;&nbsp;›</div>
     <div class="day-strip">${days}</div>
-    <div class="rv-card"><div class="t">這週的你</div><p>${state.completed
-      ? `今天的六項都記好了。壓力「${lv('stress')}」的日子，能停下來記錄，就是在照顧自己。`
-      : '完成今天的記錄後，這裡會開始長出你的回顧。'}</p></div>
+    <div class="rv-card"><div class="t">這週的你</div><p>${weekText}</p></div>
     <span class="rv-label">本週記錄</span>
     <div class="dim-grid">${grid}</div>`;
 }
@@ -598,7 +628,7 @@ function init() {
   });
   $('#rec-next').addEventListener('click', nextDim);
   $('#rec-back').addEventListener('click', prevDim);
-  $('#rec-skip').addEventListener('click', nextDim);
+  $('#rec-skip').addEventListener('click', skipDim);
   $('#rec-close').addEventListener('click', () => show(state.completed ? 'home-done' : 'home'));
   $('#btn-nochat').addEventListener('click', () => show('sugg'));
   $('#btn-chat').addEventListener('click', () => show('chat'));
